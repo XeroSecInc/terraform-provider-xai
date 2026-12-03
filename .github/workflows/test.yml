@@ -90,8 +90,19 @@ jobs:
           terraform_wrapper: false
       - run: go mod download
       - env:
-          TF_ACC: "1"
           XAI_ADMIN_API_KEY: ${{ secrets.XAI_ADMIN_API_KEY }}
           XAI_TEAM_ID: ${{ secrets.XAI_TEAM_ID }}
-        run: go test -v -cover ./internal/provider/
+        run: |
+          # Dependabot runs can't read Actions secrets, and the admin key
+          # shouldn't be exposed to dependency updates, so they run the unit
+          # tests only. Every other run fails without the key.
+          if [ -n "$XAI_ADMIN_API_KEY" ]; then
+            export TF_ACC=1
+          elif [ "$GITHUB_ACTOR" = "dependabot[bot]" ]; then
+            echo "::notice::Dependabot run without xAI credentials; acceptance tests run after merge."
+          else
+            echo "::error::XAI_ADMIN_API_KEY is unavailable, so acceptance tests can't run."
+            exit 1
+          fi
+          go test -v -cover ./internal/provider/
         timeout-minutes: 10
